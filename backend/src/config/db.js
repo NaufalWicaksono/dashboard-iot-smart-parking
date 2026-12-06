@@ -11,6 +11,7 @@ const pool = mysql.createPool({
   connectionLimit: 10,
   timezone: '+07:00',
   dateStrings: true,
+  allowPublicKeyRetrieval: true,
 });
 
 pool.on('connection', (connection) => {
