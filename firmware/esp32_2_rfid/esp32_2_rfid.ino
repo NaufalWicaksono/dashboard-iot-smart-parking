@@ -7,7 +7,7 @@
 const char* ssid = "terserahlah";
 const char* password = "123456789";
 
-const char* mqtt_server = "10.253.118.193";
+const char* mqtt_server = "10.12.217.193";
 const int mqtt_port = 1883;
 
 WiFiClient espClient;
@@ -33,6 +33,10 @@ bool slot3Kosong = false;
 
 unsigned long lastTapTime = 0;
 const unsigned long TAP_COOLDOWN = 3000;
+String pendingCorrelationId = "";
+String makeCorrelationId() {
+  return String((uint32_t)ESP.getEfuseMac(), HEX) + "-" + String(millis());
+}
 
 void setupOTA() {
   ArduinoOTA.setHostname("ESP32-INDIKATOR");
@@ -66,6 +70,17 @@ void callback(char* topic, byte* payload, unsigned int length) {
 
   String topik = String(topic);
 
+  if (topik == "smartparking/rfid/out/result") {
+    if (pesan.indexOf("AUTHORIZED") >= 0 && pendingCorrelationId.length() > 0) {
+      Serial.println("[RFID OUT] AUTHORIZED untuk transaksi aktif");
+      pendingCorrelationId = "";
+    } else if (pesan.indexOf("DENIED") >= 0) {
+      Serial.println("[RFID OUT] DENIED, palang tetap tertutup");
+      pendingCorrelationId = "";
+    }
+    return;
+  }
+
   if (topik == "smartparking/slot/1") {
     if (pesan == "EMPTY") slot1Kosong = true;
     else if (pesan == "OCCUPIED") slot1Kosong = false;
@@ -95,13 +110,26 @@ void reconnectMQTT() {
 
   if (mqtt.connect(clientID.c_str())) {
     Serial.println("[MQTT] BERHASIL TERHUBUNG!");
-    mqtt.subscribe("smartparking/slot/1");
+     mqtt.subscribe("smartparking/rfid/out/result");
+     mqtt.subscribe("smartparking/slot/1");
     mqtt.subscribe("smartparking/slot/2");
     mqtt.subscribe("smartparking/slot/3");
     Serial.println("[MQTT] Subscribe semua slot berhasil.");
   } else {
     Serial.print("[MQTT] Gagal. State: ");
     Serial.println(mqtt.state());
+  }
+}
+
+unsigned long waktuCekWiFi = 0;
+
+void cekWiFi() {
+  if (WiFi.status() == WL_CONNECTED) return;
+  if (millis() - waktuCekWiFi >= 5000) {
+    waktuCekWiFi = millis();
+    Serial.println("[WIFI] Reconnecting...");
+    WiFi.disconnect();
+    WiFi.begin(ssid, password);
   }
 }
 
@@ -131,7 +159,9 @@ void bacaRFID() {
   Serial.println("============================");
 
   if (mqtt.connected()) {
-    if (mqtt.publish("smartparking/rfid", uid.c_str())) {
+    pendingCorrelationId = makeCorrelationId();
+    String payload = uid + "|" + pendingCorrelationId;
+    if (mqtt.publish("smartparking/rfid/out/uid", payload.c_str())) {
       Serial.println("[MQTT] UID berhasil dikirim ke backend!");
     } else {
       Serial.println("[MQTT] Gagal mengirim UID.");
@@ -184,6 +214,7 @@ void setup() {
 
 void loop() {
   ArduinoOTA.handle();
+  cekWiFi();
   reconnectMQTT();
 
   if (mqtt.connected()) {

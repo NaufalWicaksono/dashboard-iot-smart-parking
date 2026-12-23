@@ -20,4 +20,8 @@ function emitTransactionEvent(event, payload) {
   if (io) io.emit(event, payload);
 }
 
-module.exports = { initSocket, getIO, emitSlotUpdate, emitTransactionEvent };
+function emitDeviceEvent(event, payload) {
+  if (io) io.emit(event, payload);
+}
+
+module.exports = { initSocket, getIO, emitSlotUpdate, emitTransactionEvent, emitDeviceEvent };

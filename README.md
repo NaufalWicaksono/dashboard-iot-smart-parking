@@ -33,21 +33,12 @@ Dashboard/
 ## Prasyarat
 
 - Node.js 18+
-- MySQL / XAMPP (MariaDB)
-- Mosquitto MQTT Broker
+- Docker Desktop
 - Arduino IDE (untuk flash ESP32)
 
 ## Instalasi
 
-### 1. Database MySQL
-
-Jalankan skema berikut (via phpMyAdmin atau CLI):
-
-```bat
-C:\xampp\mysql\bin\mysql.exe -u root < database\schema.sql
-```
-
-### 2. Backend
+### 1. Backend
 
 ```bat
 cd backend
@@ -76,6 +67,33 @@ Pastikan Mosquitto berjalan di port 1883:
 net start mosquitto
 ```
 
+## Menjalankan dengan Docker
+
+Konfigurasi ini menjalankan **MySQL, Mosquitto, backend, dan frontend sepenuhnya di Docker**. Database otomatis dibuat dari `database/schema.sql` saat volume MySQL pertama kali dibuat.
+
+1. Hentikan Mosquitto bawaan Windows agar port `1883` bebas untuk container (PowerShell **as Administrator**):
+
+   ```powershell
+   Stop-Service mosquitto
+   Set-Service mosquitto -StartupType Manual
+   ```
+
+2. Nyalakan Docker Desktop, lalu jalankan:
+
+   ```bat
+   docker compose up -d --build
+   ```
+
+3. Buka `http://localhost:5183` dan cek log backend:
+
+   ```bat
+   docker compose logs -f backend
+   ```
+
+   Harus muncul `[DB] MySQL terhubung` dan `[MQTT] Terhubung ke broker mosquitto:1883`.
+
+Variabel `DB_USER`, `DB_PASSWORD`, `CORS_ORIGIN`, dan kredensial `WHATSAPP_*` bisa diatur lewat environment atau file `.env` di root project.
+
 ## Konfigurasi MQTT
 
 Topik yang digunakan (kompatibel dengan firmware yang sudah ada):
@@ -88,6 +106,16 @@ Topik yang digunakan (kompatibel dengan firmware yang sudah ada):
 | `smartparking/slot/{n}/distance` | ESP32 #1 → Broker | `12.34` (cm) | Jarak HC-SR04 |
 | `smartparking/rfid` | ESP32 #2 → Broker | UID hex | UID kartu RFID |
 | `smartparking/palang` | Backend → ESP32 #1 | `OPEN` | Buka palang |
+
+### Alamat broker untuk ESP32
+
+ESP32 terhubung ke broker Mosquitto yang berjalan di PC, jadi `mqtt_server` di kedua firmware harus berisi **IP LAN PC**, bukan `127.0.0.1`. Cek IP PC dengan `ipconfig`, lalu samakan dengan variabel `mqtt_server` di `esp32_1_pintu.ino` dan `esp32_2_rfid.ino`.
+
+Alur data: `ESP32 → Mosquitto (PC:1883) → backend (subscribe) → Socket.IO → dashboard`.
+
+- Broker harus listen di `0.0.0.0:1883` (lihat `mosquitto/mosquitto.conf`) dan Windows Firewall mengizinkan port 1883.
+- Jika IP PC berubah karena DHCP, ubah `mqtt_server` lalu flash ulang, atau set DHCP reservation/static IP di router agar tidak berubah.
+- Kedua ESP32 dan PC harus berada di jaringan Wi-Fi yang sama (SSID firmware saat ini: `terserahlah`).
 
 ## Alur Transaksi RFID
 
@@ -131,6 +159,29 @@ Rumus: `ceil(durasi_menit / 60) × Rp2.000`
 | GET | `/api/transactions` | Riwayat transaksi (terbaru di atas) |
 | GET | `/api/slots` | Status 3 slot parkir |
 | GET | `/health` | Status backend & database |
+| GET | `/api/parking/slots` | Status publik H01-H03 dan ketersediaan |
+| POST | `/api/parking/confirm` | Konfirmasi slot + nomor WhatsApp |
+
+### Public Parking Dashboard
+
+Dashboard publik tidak menggunakan login dan tidak terhubung ke transaksi RFID. Slot hijau hanya menandakan kosong dan tidak bisa diklik. **Pop-up konfirmasi muncul otomatis saat sensor mendeteksi sebuah slot baru terisi (`OCCUPIED` stabil sesuai `SLOT_STABLE_MS`)**; pengunjung lalu mengisi nomor WhatsApp. Backend hanya menerima konfirmasi jika status sensor masih `OCCUPIED` stabil dan slot belum memiliki sesi aktif.
+
+Notifikasi WhatsApp bisa lewat **CallMeBot** (gratis, ke nomor sendiri) atau **Fonnte**. Pilih lewat `WHATSAPP_PROVIDER` di `backend/.env` (atau `.env` root untuk Docker):
+
+```env
+WHATSAPP_PROVIDER=callmebot
+CALLMEBOT_API_KEY=
+WHATSAPP_TO_NUMBER=6285286274300
+SLOT_STABLE_MS=3000
+```
+
+**CallMeBot:** buka [callmebot.com](https://www.callmebot.com/blog/free-api-whatsapp-messages/), ikuti petunjuk WhatsApp-nya (simpan nomor CallMeBot, kirim pesan `I allow callmebot to send me messages`), lalu salin API key. Pengiriman hanya bisa ke nomor yang mendaftar (nomor sendiri).
+
+**Fonnte (alternatif):** set `WHATSAPP_PROVIDER=fonnte`, daftar di [fonnte.com](https://fonnte.com) → tambah device → scan QR pakai nomor pengirim → salin token ke `FONNTE_TOKEN`. Fonnte bisa kirim ke nomor siapa saja (ada free trial).
+
+Jika key/token kosong, backend tidak mengirim request eksternal dan mencetak pesan notifikasi ke console. Notifikasi hanya memuat lokasi dan tanggal.
+
+Notifikasi WhatsApp **dikirim saat pengunjung mengonfirmasi setelah slot terdeteksi `OCCUPIED`** — jadi pesan selalu keluar ketika kendaraan sudah benar-benar berada di slot.
 
 ## Socket.IO Events
 
@@ -171,3 +222,13 @@ Ubah `ssid`, `password`, dan `mqtt_server` di kedua firmware sesuai jaringan And
 ## Waktu
 
 Semua waktu disimpan dalam timezone Asia/Jakarta (UTC+7).
+
+## Troubleshooting
+
+- **`Failed to read auto-increment value from storage engine` (MariaDB)** — reset counter auto-increment:
+  ```sql
+  ALTER TABLE parking_transactions AUTO_INCREMENT = 1;
+  ```
+- **Slot tetap `UNKNOWN`** — pastikan backend menampilkan `[MQTT] Terhubung ke broker ...` dan ESP32 #1 mengirim ke `smartparking/slot/{n}/distance`.
+- **Sesi konfirmasi langsung hilang** — sesi hanya dilepas setelah slot pernah berstatus `OCCUPIED` lalu kembali `EMPTY`.
+- **Dashboard tidak update** — cek log backend untuk `[MQTT]` dan pastikan klien Socket.IO tersambung (`Live`).

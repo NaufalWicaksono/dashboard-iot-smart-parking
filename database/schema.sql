@@ -21,3 +21,21 @@ CREATE TABLE IF NOT EXISTS parking_transactions (
   KEY idx_status (status),
   KEY idx_entry_time (entry_time)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS parking_locations (
+  id INT NOT NULL AUTO_INCREMENT,
+  slot_code ENUM('H01', 'H02', 'H03') NOT NULL,
+  whatsapp_number VARCHAR(20) NULL,
+  parked_at DATETIME NOT NULL,
+  occupied_at DATETIME NULL,
+  notified_at DATETIME NULL,
+  released_at DATETIME NULL,
+  status ENUM('ACTIVE', 'RELEASED') NOT NULL DEFAULT 'ACTIVE',
+  active_slot VARCHAR(3) GENERATED ALWAYS AS (
+    IF(status = 'ACTIVE', slot_code, NULL)
+  ) VIRTUAL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_active_parking_slot (active_slot),
+  KEY idx_location_status (status),
+  KEY idx_location_parked_at (parked_at)
+) ENGINE=InnoDB;

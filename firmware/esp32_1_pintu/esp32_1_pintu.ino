@@ -6,7 +6,7 @@
 const char* ssid = "terserahlah";
 const char* password = "123456789";
 
-const char* mqtt_server = "10.253.118.193";
+const char* mqtt_server = "10.12.217.193";
 const int mqtt_port = 1883;
 
 WiFiClient espClient;
@@ -72,7 +72,7 @@ void kirimStatusSlot(int nomor) {
   String topic = "smartparking/slot/" + String(nomor);
   String pesan = (statusSlot[nomor - 1] == OCCUPIED) ? "OCCUPIED" : "EMPTY";
 
-  if (mqtt.publish(topic.c_str(), pesan.c_str())) {
+  if (mqtt.publish(topic.c_str(), pesan.c_str(), true)) {
     Serial.printf("[MQTT] Slot %d terkirim: %s\n", nomor, pesan.c_str());
   }
 }
@@ -128,7 +128,8 @@ void callback(char* topic, byte* payload, unsigned int length) {
   Serial.print("Payload: ");
   Serial.println(pesan);
 
-  if (String(topic) == "smartparking/palang" && pesan == "OPEN") {
+  if ((String(topic) == "smartparking/gate/in/cmd" || String(topic) == "smartparking/palang") && (pesan == "OPEN" || pesan.indexOf("\"command\":\"OPEN\"") >= 0)) {
+     if (mqtt.connected()) mqtt.publish("smartparking/gate/in/status", "OPEN");
     servo.write(POSISI_BUKA);
     servoTerbuka = true;
     waktuServoBuka = millis();
@@ -151,7 +152,8 @@ void reconnectMQTT() {
 
   if (mqtt.connect(clientID.c_str())) {
     Serial.println("[MQTT] BERHASIL TERHUBUNG!");
-    mqtt.subscribe("smartparking/palang");
+    mqtt.subscribe("smartparking/gate/in/cmd");
+     mqtt.subscribe("smartparking/palang");
     Serial.println("[MQTT] Subscribe berhasil.");
 
     for (int i = 1; i <= 3; i++) {
@@ -221,6 +223,7 @@ void setup() {
 }
 
 unsigned long waktuBacaSensor = 0;
+unsigned long waktuKirimStatus = 0;
 
 void loop() {
   ArduinoOTA.handle();
@@ -229,6 +232,13 @@ void loop() {
 
   if (mqtt.connected()) {
     mqtt.loop();
+  }
+
+  if (mqtt.connected() && millis() - waktuKirimStatus >= 5000) {
+    waktuKirimStatus = millis();
+    for (int i = 1; i <= 3; i++) {
+      kirimStatusSlot(i);
+    }
   }
 
   kontrolServo();

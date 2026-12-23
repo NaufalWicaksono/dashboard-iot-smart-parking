@@ -6,6 +6,11 @@ const { ping } = require('./config/db');
 const { connectMqtt } = require('./mqtt/client');
 const { initSocket } = require('./socket/io');
 const apiRouter = require('./routes/api');
+const { releaseStableSessions } = require('./services/parkingLocationService');
+const { initWhatsApp } = require('./services/whatsappService');
+
+initWhatsApp();
+const { evaluateStableStatuses } = require('./services/slotService');
 
 const app = express();
 app.use(cors({ origin: env.corsOrigin }));
@@ -35,6 +40,8 @@ async function start() {
   }
 
   connectMqtt();
+  setInterval(() => releaseStableSessions().catch((err) => console.error('[PARKING] Gagal melepas sesi:', err.message)), 2000);
+  setInterval(evaluateStableStatuses, 1000);
 
   server.listen(env.port, () => {
     console.log(`[SERVER] Backend berjalan di http://localhost:${env.port}`);

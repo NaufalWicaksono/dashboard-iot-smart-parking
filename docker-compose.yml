@@ -1,24 +1,4 @@
 services:
-  mysql:
-    image: mysql:8.0
-    container_name: smart-parking-mysql
-    restart: unless-stopped
-    environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: smart_parking_db
-      TZ: Asia/Jakarta
-    ports:
-      - "3306:3306"
-    volumes:
-      - mysql-data:/var/lib/mysql
-      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-    command: --default-time-zone=+07:00
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   mosquitto:
     image: eclipse-mosquitto:2
     container_name: smart-parking-mosquitto
@@ -28,41 +8,74 @@ services:
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
 
+  mysql:
+    image: mysql:8.0
+    container_name: smart-parking-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-smart_parking_db}
+      MYSQL_USER: ${DB_USER:-smartparking}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-smartparking}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-smartparking}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/migration_001_parking_consistency.sql:/docker-entrypoint-initdb.d/02-parking-consistency.sql:ro
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
   backend:
     build: ./backend
     container_name: smart-parking-backend
     restart: unless-stopped
+    shm_size: "1gb"
     environment:
       PORT: 3000
-      CORS_ORIGIN: http://localhost:5183
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5183,http://10.12.217.193:5183}
       DB_HOST: mysql
       DB_PORT: 3306
-      DB_USER: root
-      DB_PASSWORD: root
-      DB_NAME: smart_parking_db
+      DB_USER: ${DB_USER:-smartparking}
+      DB_PASSWORD: ${DB_PASSWORD:-smartparking}
+      DB_NAME: ${DB_NAME:-smart_parking_db}
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883
       FEE_PER_HOUR: 2000
       RFID_COOLDOWN_MS: 5000
+      SLOT_STABLE_MS: ${SLOT_STABLE_MS:-3000}
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-telegram}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+      WA_SESSION_PATH: /app/.wwebjs_auth
+      WHATSAPP_TO_NUMBER: ${WHATSAPP_TO_NUMBER:-6285286274300}
       TZ: Asia/Jakarta
+    volumes:
+      - whatsapp-session:/app/.wwebjs_auth
     ports:
       - "3000:3000"
     depends_on:
-      mysql:
-        condition: service_healthy
       mosquitto:
         condition: service_started
+      mysql:
+        condition: service_healthy
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
     container_name: smart-parking-frontend
     restart: unless-stopped
-    environment:
-      VITE_API_URL: http://localhost:3000
     ports:
-      - "5183:5183"
+      - "5183:80"
     depends_on:
       - backend
 
 volumes:
   mysql-data:
+  whatsapp-session:

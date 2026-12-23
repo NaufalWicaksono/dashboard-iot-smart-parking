@@ -11,3 +11,19 @@ export async function fetchSlots() {
   if (!res.ok) throw new Error('Gagal mengambil status slot');
   return res.json();
 }
+
+export async function fetchParkingSlots() {
+  const res = await fetch(`${BASE}/api/parking/slots`);
+  if (!res.ok) throw new Error('Gagal mengambil status parkir');
+  return res.json();
+}
+
+export async function confirmParking(slotCode, whatsappNumber) {
+  const res = await fetch(`${BASE}/api/parking/confirm`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slot_code: slotCode, whatsapp_number: whatsappNumber }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || 'Konfirmasi parkir gagal');
+  return body;
+}

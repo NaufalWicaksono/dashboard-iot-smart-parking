@@ -24,4 +24,8 @@ export function onConnectionChange(handler) {
   };
 }
 
+export function disconnectSocket() {
+  socket.disconnect();
+}
+
 export default socket;
