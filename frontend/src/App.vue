@@ -6,12 +6,6 @@
       <span class="conn-badge" :class="{ online: connected }"><span class="dot"></span>{{ connected ? 'Live' : 'Offline' }}</span>
     </header>
 
-    <section class="status-bar"><span class="live-pulse"></span><span>Status slot real-time</span><span class="status-note">Sensor diperbarui otomatis</span></section>
-    <section class="system-status">
-      <div><span class="status-caption">PALANG</span><strong :class="gateStatus === 'OPEN' ? 'text-open' : ''">{{ gateStatus === 'OPEN' ? 'Terbuka' : 'Tertutup' }}</strong></div>
-      <div><span class="status-caption">SENSOR PALANG</span><strong :class="obstacle === 'DETECTED' ? 'text-warning' : ''">{{ obstacle === 'DETECTED' ? 'Objek terdeteksi' : 'Area aman' }}</strong></div>
-      <div><span class="status-caption">RFID TERAKHIR</span><strong>{{ lastRfid || 'Belum ada' }}</strong></div>
-    </section>
     <p v-if="error" class="alert error">{{ error }}</p>
     <section class="slots-grid">
       <button v-for="slot in slots" :key="slot.number" class="slot-card" :class="slot.available ? 'available' : slot.status === 'OCCUPIED' ? 'occupied' : 'unknown'" :disabled="!slot.awaiting_confirmation" @click="slot.awaiting_confirmation && choose(slot)">
@@ -32,12 +26,12 @@ import { fetchParkingSlots, confirmParking } from './services/api.js';
 import { connectSocket, disconnectSocket, onSocketEvent, onConnectionChange } from './services/socket.js';
 
 const slots = ref([1, 2, 3].map((number) => ({ number, slot_code: `H0${number}`, status: 'UNKNOWN', available: false, awaiting_confirmation: false, has_session: false, stableSince: null })));
-const connected = ref(false); const selected = ref(null); const showForm = ref(false); const phone = ref(''); const formError = ref(''); const error = ref(''); const submitting = ref(false); const success = ref(null); const gateStatus = ref('CLOSED'); const obstacle = ref('CLEAR'); const lastRfid = ref(''); const unsubscribers = [];
+const connected = ref(false); const selected = ref(null); const showForm = ref(false); const phone = ref(''); const formError = ref(''); const error = ref(''); const submitting = ref(false); const success = ref(null); const unsubscribers = [];
 
 async function load() { try { slots.value = await fetchParkingSlots(); error.value = ''; } catch (err) { error.value = 'Dashboard belum terhubung ke server.'; } }
 function choose(slot) { selected.value = slot; showForm.value = false; formError.value = ''; }
 function cancel() { selected.value = null; showForm.value = false; phone.value = ''; }
 async function submit() { submitting.value = true; formError.value = ''; try { success.value = await confirmParking(selected.value.slot_code, phone.value); cancel(); await load(); } catch (err) { formError.value = err.message; } finally { submitting.value = false; } }
-onMounted(() => { connectSocket(); load(); unsubscribers.push(onConnectionChange((status) => { connected.value = status; if (status) load(); })); unsubscribers.push(onSocketEvent('slot:update', load)); unsubscribers.push(onSocketEvent('gate:status', (status) => { gateStatus.value = String(status).toUpperCase(); })); unsubscribers.push(onSocketEvent('gate:obstacle', (status) => { obstacle.value = String(status).toUpperCase(); })); unsubscribers.push(onSocketEvent('rfid:update', (uid) => { lastRfid.value = uid; })); });
+onMounted(() => { connectSocket(); load(); unsubscribers.push(onConnectionChange((status) => { connected.value = status; if (status) load(); })); unsubscribers.push(onSocketEvent('slot:update', load)); });
 onUnmounted(() => { unsubscribers.forEach((unsubscribe) => unsubscribe()); disconnectSocket(); });
 </script>
