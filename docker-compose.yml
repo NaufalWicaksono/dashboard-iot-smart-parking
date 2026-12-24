@@ -37,7 +37,7 @@ services:
     shm_size: "1gb"
     environment:
       PORT: 3000
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5183,http://10.12.217.193:5183}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5183}
       DB_HOST: mysql
       DB_PORT: 3306
       DB_USER: ${DB_USER:-smartparking}
