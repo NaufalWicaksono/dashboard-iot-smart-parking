@@ -5,7 +5,7 @@ const qrcode = require('qrcode-terminal');
 const env = require('../config/env');
 
 async function sendTelegramNotification(slotCode, recipientNumber) {
-  const message = `SMART PARKING\n\nKonfirmasi parkir berhasil!\nLokasi Parkir: ${slotCode}\nNomor WhatsApp: ${recipientNumber}`;
+  const message = `SMART PARKING\n\nKonfirmasi parkir berhasil!\nLokasi Parkir: ${slotCode}\nID Telegram: ${env.telegram.chatId}`;
   const response = await fetch(`https://api.telegram.org/bot${env.telegram.token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
